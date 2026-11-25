@@ -15,8 +15,8 @@ begin
   exception when insufficient_privilege then null; end;
   tests:=array_append(tests,'01 Authentication rejects invalid token');
   update private.app_access set token_hash=sha256(convert_to(tok,'UTF8')) where singleton;
-  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BOX','name','QA Hộp','unit','Cái','category','box_tray'));
-  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BAG','name','QA Túi','unit','Cái','category','bag'));
+  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BOX','name','QA Hộp','unit','Hộp','category','box_tray'));
+  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BAG','name','QA Túi','unit','Túi','category','bag'));
   select id into boxp from public.products where code=prefix||'_BOX';
   select id into bagp from public.products where code=prefix||'_BAG';
   select id into b from public.variants where product_id=boxp and logo='Không logo';
