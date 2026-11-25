@@ -2,3 +2,5 @@
 header{margin-bottom:12px;min-height:44px}header h1{font-size:24px;letter-spacing:-.5px}.movement-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;color:#36565a;background:#f2f7f7;padding:10px;border-radius:10px}.note-presets{margin:6px 0 10px}.note-presets button{font-size:13px;padding:8px;flex:0 1 auto}.sheet textarea{resize:vertical}.sheet .primary{min-height:50px}.actions select{flex:1;width:auto;min-width:0}.actions>button{min-width:0}main{padding-top:max(12px,env(safe-area-inset-top))}.row>div:first-child{min-width:0;overflow-wrap:anywhere}
 
 .fixed-logo{font-size:13px;font-weight:600;background:#e5eeed;color:#174d49;padding:8px 10px;border-radius:10px;white-space:nowrap}
+
+.source-receipt{font-size:12px;color:#36565a;margin:4px 0}
