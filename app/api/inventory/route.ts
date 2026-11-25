@@ -9,7 +9,7 @@ async function dispatch(action:string,data:Record<string,unknown>={}){
  if(!token)return reply({error:'Máy chủ chưa được cấu hình'},503);
  const db=createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false}});
  try{const result=await db.rpc('packaging_api',{p_token:token,p_action:action,p_data:data});
- if(result.error){const message=result.error.message;const safe=['Tồn khả dụng không đủ','Không thể hoàn tác','Giao dịch không hợp lệ','Mã giao dịch đã được sử dụng','Giao dịch không tồn tại hoặc đã hoàn tác','Mã con không hợp lệ','Mã, tên hoặc đơn vị không hợp lệ'];return reply({error:safe.includes(message)?message:result.error.code==='23505'?'Mã hoặc biến thể đã tồn tại':'Không thể xử lý dữ liệu kho'},result.error.code==='42501'?503:400)}
+ if(result.error){const message=result.error.message;const safe=['Tồn khả dụng không đủ','Không thể hoàn tác','Giao dịch không hợp lệ','Mã giao dịch đã được sử dụng','Giao dịch không tồn tại hoặc đã hoàn tác','Mã con không hợp lệ','Mã, tên hoặc đơn vị không hợp lệ','Ghi chú tối đa 1000 ký tự','Giao dịch không tồn tại','Không thể sửa giao dịch'];return reply({error:safe.includes(message)?message:result.error.code==='23505'?'Mã hoặc biến thể đã tồn tại':'Không thể xử lý dữ liệu kho'},result.error.code==='42501'?503:400)}
  return reply(result.data);
  }catch{return reply({error:'Không thể kết nối database'},503)}
 }
@@ -18,5 +18,5 @@ export async function POST(req:NextRequest){
  const origin=req.headers.get('origin'),host=req.headers.get('host');
  if(!origin||!host||!['https://'+host,'http://'+host].includes(origin)||req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);
  if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'Yêu cầu JSON'},415);
- try{const raw=await req.text();if(raw.length>12000)return reply({error:'Dữ liệu quá lớn'},413);const body=JSON.parse(raw);if(!body||!['product','variant','movement','void'].includes(body.action)||!body.data||typeof body.data!=='object'||Array.isArray(body.data))return reply({error:'Thao tác không hợp lệ'},400);return dispatch(body.action,body.data)}catch{return reply({error:'Dữ liệu không hợp lệ'},400)}
+ try{const raw=await req.text();if(raw.length>12000)return reply({error:'Dữ liệu quá lớn'},413);const body=JSON.parse(raw);if(!body||!['product','variant','movement','void','note'].includes(body.action)||!body.data||typeof body.data!=='object'||Array.isArray(body.data))return reply({error:'Thao tác không hợp lệ'},400);return dispatch(body.action,body.data)}catch{return reply({error:'Dữ liệu không hợp lệ'},400)}
 }
