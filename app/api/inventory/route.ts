@@ -14,7 +14,7 @@ async function dispatch(action:string,data:Record<string,unknown>={}){
  return reply(result.data);
  }catch{return reply({error:'Không thể kết nối database'},503)}
 }
-export async function GET(req:NextRequest){const revision=req.nextUrl.searchParams.get('revision');return revision&&/^\d{1,20}$/.test(revision)?dispatch('sync',{revision}):dispatch('list')}
+export async function GET(req:NextRequest){if(req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);const revision=req.nextUrl.searchParams.get('revision');return revision&&/^\d{1,20}$/.test(revision)?dispatch('sync',{revision}):dispatch('list')}
 export async function POST(req:NextRequest){
  const origin=req.headers.get('origin'),host=req.headers.get('host');
  if(!origin||!host||!['https://'+host,'http://'+host].includes(origin)||req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);
