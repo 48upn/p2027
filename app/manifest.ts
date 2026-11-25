@@ -1,0 +1,1 @@
+import type {MetadataRoute} from 'next'; export default function manifest():MetadataRoute.Manifest{return {name:'Packaging2027',short_name:'Bao bì',start_url:'/',display:'standalone',background_color:'#f2f5f7',theme_color:'#08796d',icons:[{src:'/icon.svg',sizes:'any',type:'image/svg+xml',purpose:'any'}]}}
