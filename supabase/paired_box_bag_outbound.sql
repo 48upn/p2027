@@ -1,0 +1,67 @@
+alter table public.movements add column paired_out_id uuid;
+alter table public.movements add constraint movements_paired_out_kind check(paired_out_id is null or kind='out');
+create unique index movements_paired_out_variant_idx on public.movements(paired_out_id,variant_id) where paired_out_id is not null;
+create or replace function private.inventory_dispatch(p_token text,p_action text,p_data jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
+declare q integer; v_id uuid; m_id uuid; d date; k text; opening integer; minimum integer; affected integer; current_revision text; bag_id uuid; bag_move_id uuid; paired_group uuid; box_balance integer; bag_balance integer; begin
+if not private.valid_app_token(p_token) then raise exception 'Không có quyền' using errcode='42501'; end if;
+perform set_config('packaging.server_token',p_token,true);
+if p_action not in ('list','sync') then perform 1 from private.inventory_revision where singleton for update; end if;
+case p_action
+when 'list','sync' then
+select revision::text into current_revision from private.inventory_revision where singleton;
+if p_action='sync' and p_data->>'revision'=current_revision then return jsonb_build_object('unchanged',true,'revision',current_revision); end if;
+return jsonb_build_object('revision',current_revision,'products',coalesce((select jsonb_agg(to_jsonb(p) order by p.code) from public.products p),'[]'::jsonb),'variants',coalesce((select jsonb_agg(to_jsonb(v)) from public.variants v),'[]'::jsonb),'movements',coalesce((select jsonb_agg(to_jsonb(m) order by m.day desc,m.created_at desc,m.id) from public.movements m),'[]'::jsonb));
+when 'product' then
+if coalesce(length(btrim(p_data->>'code')),0) not between 1 and 100 or coalesce(length(btrim(p_data->>'name')),0) not between 1 and 300 or coalesce(length(btrim(p_data->>'unit')),0) not between 1 and 50 then raise exception 'Mã, tên hoặc đơn vị không hợp lệ'; end if;
+if p_data ? 'category' and coalesce(p_data->>'category','') not in ('box_tray','bag') then raise exception 'Loại sản phẩm không hợp lệ'; end if;
+insert into public.products(code,name,unit,category) values(btrim(p_data->>'code'),btrim(p_data->>'name'),btrim(p_data->>'unit'),coalesce(p_data->>'category',case when lower(btrim(p_data->>'name')) like 'túi%' then 'bag' else 'box_tray' end));
+when 'archive','restore' then
+update public.products set archived_at=case when p_action='archive' then now() else null end where id=(p_data->>'id')::uuid;
+get diagnostics affected=row_count;
+if affected=0 then raise exception 'Mã sản phẩm không tồn tại'; end if;
+when 'paired_out' then
+q:=(p_data->>'qty')::integer; v_id:=(p_data->>'variant_id')::uuid; bag_id:=(p_data->>'bag_variant_id')::uuid; m_id:=(p_data->>'id')::uuid; bag_move_id:=(p_data->>'bag_movement_id')::uuid; d:=(p_data->>'day')::date;
+if q is null or q<=0 or d is null or d>(now() at time zone 'Asia/Ho_Chi_Minh')::date or v_id is null or bag_id is null or v_id=bag_id or m_id is null or bag_move_id is null or m_id=bag_move_id or coalesce(length(p_data->>'note'),0)>1000 then raise exception 'Giao dịch không hợp lệ'; end if;
+if exists(select 1 from public.movements where id in (m_id,bag_move_id) or paired_out_id=m_id) then
+ if (select count(*) from public.movements where paired_out_id=m_id)=2 and exists(select 1 from public.movements where id=m_id and paired_out_id=m_id and variant_id=v_id and kind='out' and qty=q and day=d and note=coalesce(p_data->>'note','')) and exists(select 1 from public.movements where id=bag_move_id and paired_out_id=m_id and variant_id=bag_id and kind='out' and qty=q and day=d and note=coalesce(p_data->>'note','')) then return private.inventory_dispatch(p_token,'list','{}'::jsonb); end if;
+ raise exception 'Mã giao dịch đã được sử dụng';
+end if;
+select v.balance into box_balance from public.variants v join public.products p on p.id=v.product_id where v.id=v_id and p.category='box_tray' and p.archived_at is null;
+select v.balance into bag_balance from public.variants v join public.products p on p.id=v.product_id where v.id=bag_id and p.category='bag' and p.archived_at is null;
+if box_balance is null or bag_balance is null then raise exception 'Hãy chọn hộp/khay và túi hợp lệ'; end if;
+if box_balance<q then raise exception 'Tồn hộp/khay không đủ'; end if;
+if bag_balance<q then raise exception 'Tồn túi không đủ'; end if;
+insert into public.movements(id,variant_id,kind,qty,day,note,actor,paired_out_id) values
+(m_id,v_id,'out',q,d,coalesce(p_data->>'note',''),null,m_id),
+(bag_move_id,bag_id,'out',q,d,coalesce(p_data->>'note',''),null,m_id);
+when 'movement' then
+q:=(p_data->>'qty')::integer; v_id:=(p_data->>'variant_id')::uuid; m_id:=(p_data->>'id')::uuid; d:=(p_data->>'day')::date; k:=p_data->>'kind';
+if q is null or q<=0 or d is null or d>(now() at time zone 'Asia/Ho_Chi_Minh')::date or k is null or k not in ('in','out','fault') or coalesce(length(p_data->>'note'),0)>1000 then raise exception 'Giao dịch không hợp lệ'; end if;
+if not exists(select 1 from public.variants v join public.products p on p.id=v.product_id where v.id=v_id and p.archived_at is null) then raise exception 'Mã đã xóa hoặc không tồn tại'; end if;
+insert into public.movements(id,variant_id,kind,qty,day,note,actor) values(m_id,v_id,k,q,d,coalesce(p_data->>'note',''),null)
+on conflict(id) do nothing;
+if not found and not exists(select 1 from public.movements where id=m_id and paired_out_id is null and variant_id=v_id and kind=k and qty=q and day=d and note=coalesce(p_data->>'note','')) then raise exception 'Mã giao dịch đã được sử dụng'; end if;
+when 'note' then
+if coalesce(length(p_data->>'note'),0)>1000 then raise exception 'Ghi chú tối đa 1000 ký tự'; end if;
+update public.movements set note=btrim(coalesce(p_data->>'note','')) where id=(p_data->>'id')::uuid;
+get diagnostics affected=row_count;
+if affected=0 then raise exception 'Giao dịch không tồn tại'; end if;
+when 'void' then
+select paired_out_id into paired_group from public.movements where id=(p_data->>'id')::uuid and voided_at is null;
+if paired_group is not null then
+ if (select count(*) from public.movements where paired_out_id=paired_group and voided_at is null)<>2 then raise exception 'Giao dịch kèm túi không còn đầy đủ'; end if;
+ if exists(select 1 from public.movements m join public.variants v on v.id=m.variant_id join public.products p on p.id=v.product_id where m.paired_out_id=paired_group and p.archived_at is not null) then raise exception 'Khôi phục mã trước khi hoàn tác'; end if;
+ update public.movements set voided_at=now(),voided_by=null where paired_out_id=paired_group and voided_at is null;
+ return private.inventory_dispatch(p_token,'list','{}'::jsonb);
+end if;
+if exists(select 1 from public.movements m join public.variants v on v.id=m.variant_id join public.products p on p.id=v.product_id where m.id=(p_data->>'id')::uuid and p.archived_at is not null) then raise exception 'Khôi phục mã trước khi hoàn tác'; end if;
+update public.movements set voided_at=now(),voided_by=null where id=(p_data->>'id')::uuid and voided_at is null;
+get diagnostics affected=row_count;
+if affected=0 then raise exception 'Giao dịch không tồn tại hoặc đã hoàn tác'; end if;
+else raise exception 'Thao tác không hợp lệ';
+end case;
+return private.inventory_dispatch(p_token,'list','{}'::jsonb);
+end $$;
+
+revoke all on function private.inventory_dispatch(text,text,jsonb) from public,anon,authenticated;
+grant execute on function private.inventory_dispatch(text,text,jsonb) to anon;
