@@ -5,16 +5,18 @@ export const runtime='nodejs';
 export const preferredRegion='sin1';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff'};
 function reply(body:unknown,status=200){return NextResponse.json(body,{status,headers})}
+let dbClient:ReturnType<typeof createClient>|undefined;
+function getDatabase(){return dbClient??=createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false}});}
 async function dispatch(action:string,data:Record<string,unknown>={}){
  const token=process.env.PACKAGING_SERVER_TOKEN;
  if(!token)return reply({error:'Máy chủ chưa được cấu hình'},503);
- const db=createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false}});
+ const db=getDatabase(); const started=performance.now();
  try{const result=await db.rpc('packaging_api',{p_token:token,p_action:action,p_data:data});
  if(result.error){const message=result.error.message;const safe=['Tồn khả dụng không đủ','Không thể hoàn tác','Giao dịch không hợp lệ','Mã giao dịch đã được sử dụng','Giao dịch không tồn tại hoặc đã hoàn tác','Mã con không hợp lệ','Mã, tên hoặc đơn vị không hợp lệ','Ghi chú tối đa 1000 ký tự','Giao dịch không tồn tại','Không thể sửa giao dịch','Mã sản phẩm không tồn tại','Mã đã xóa hoặc không tồn tại','Khôi phục mã trước khi hoàn tác','Hãy chọn hộp/khay và túi hợp lệ','Tồn hộp/khay không đủ','Tồn túi không đủ','Giao dịch kèm túi không còn đầy đủ','Loại sản phẩm không hợp lệ','Chọn từ 1 đến 100 mã con','Danh sách xuất không hợp lệ hoặc trùng mã','Có mã không đủ tồn kho','Không tìm thấy bản sao lưu','Phiếu nháp không hợp lệ','Số lượng phiếu nháp không hợp lệ hoặc trùng mã','Phiếu đã thay đổi, hãy mở lại','Không đủ tồn sau khi trừ hàng giữ chỗ','Mã đang có phiếu xuất nháp','Phiếu có hàng lỗi, cần hoàn tất đối soát','Xác nhận thu hồi đủ hàng trước khi hủy','Chuyển đổi không hợp lệ','Không tìm thấy lần chuyển đổi','Mã phải có đúng 3 loại logo','Tồn kho đã thay đổi, hãy mở lại','Tổng tồn mã cha phải giữ nguyên','Chưa thay đổi số lượng'];return reply({error:safe.includes(message)?message:result.error.code==='23505'?'Mã hoặc biến thể đã tồn tại':'Không thể xử lý dữ liệu kho'},result.error.code==='42501'?503:400)}
- return reply(result.data);
+ const response=reply(result.data);response.headers.set('Server-Timing','db;dur='+(performance.now()-started).toFixed(1));return response;
  }catch{return reply({error:'Không thể kết nối database'},503)}
 }
-export async function GET(req:NextRequest){if(req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);const revision=req.nextUrl.searchParams.get('revision');return revision&&/^\d{1,20}$/.test(revision)?dispatch('sync',{revision}):dispatch('list')}
+export async function GET(req:NextRequest){if(req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);const revision=req.nextUrl.searchParams.get('revision');return revision&&/^\d{1,18}$/.test(revision)?dispatch('sync',req.nextUrl.searchParams.get('delta')==='1'?{revision,_delta_revision:revision}:{revision}):dispatch('list')}
 export async function POST(req:NextRequest){
  const origin=req.headers.get('origin'),host=req.headers.get('host');
  if(!origin||!host||!['https://'+host,'http://'+host].includes(origin)||req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);
