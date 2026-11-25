@@ -4,3 +4,5 @@ header{margin-bottom:12px;min-height:44px}header h1{font-size:24px;letter-spacin
 .fixed-logo{font-size:13px;font-weight:600;background:#e5eeed;color:#174d49;padding:8px 10px;border-radius:10px;white-space:nowrap}
 
 .source-receipt{font-size:12px;color:#36565a;margin:4px 0}
+
+.delete-code{background:#fff1f2;color:#b91c1c;display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px}.delete-code:hover{background:#ffe4e6}
