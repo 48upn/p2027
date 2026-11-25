@@ -1,19 +1,14 @@
 # Packaging2027
 
-Mobile-first Next.js + TypeScript inventory app, independent from Gift2027.
+Ứng dụng tồn kho bao bì cá nhân, Next.js + TypeScript + Supabase. Độc lập với Gift2027.
 
-## Run
+## Bảo mật
+Không có đăng nhập riêng trong ứng dụng. Bắt buộc bật Vercel Authentication cho ALL deployments, kể cả production và preview. Không chia sẻ bypass links, không tắt deployment protection. Server API gọi RPC qua khóa riêng PACKAGING_SERVER_TOKEN; không cấp quyền ghi trực tiếp cho anon. Không commit khóa, không thêm NEXT_PUBLIC_ vào tên khóa.
+
+## Chạy
 npm install
-Copy .env.example to .env.local and set the Supabase publishable key.
 npm run dev
+Cấu hình biến môi trường theo .env.example (khóa server phải khớp hash trong private.app_access). Database production đã có schema và migration; không chạy lại migration trên production. File supabase/single_user_private_api.sql là migration bổ sung, cần schema lõi hiện hữu.
 
-## Database
-The production project already contains the schema. Do not run schema.sql again there.
-For a fresh project, run supabase/schema.sql in SQL Editor.
-Create a user in Authentication > Users and grant membership using SQL:
-insert into public.members(user_id,role) values ('USER_UUID','admin');
-
-Only verified opening stock and logo variants should be entered. Seven parent codes were imported from the VINAPHAT FM DATA sheet. No automated Sheets sync or unverified opening stock is included.
-
-## Deployment
-Import this private repository into the existing Vercel packaging2027 project, set public environment variables and build. PWA is online-only. JSON export is available; restore/reset and end-to-end tests are not implemented. 
+## Dữ liệu
+7 mã cha thực tế đã được nhập. Khai báo biến thể và tồn đầu theo kiểm đếm. Đồng bộ qua API mỗi 15 giây và khi quay lại app. Chưa có đồng bộ Sheets tự động hoặc phục hồi JSON/reset mẫu. PWA online-only.
