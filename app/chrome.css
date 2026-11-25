@@ -1,7 +1,10 @@
 /* Aurora Glass - pastel light on dark, inspired by the reference. */
 :root{color-scheme:dark;--bg:#111014;--outer:#0b0a0e;--surface:#201f24;--raised:#29282e;--field:#201f25;--border:#ffffff22;--text:#faf9fc;--muted:#c0bec9;--blue:#a5e4e3;--cyan:#b8e8e4;--accent:#b9a3e8;--focus:#c7eae8;--success:#b4dcaa;--danger:#f3b1b7;--warning:#f5cd99;--gradient:linear-gradient(112deg,#a7e3dc 0%,#f3be9e 48%,#c0a4ed 100%)}
 body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:400}
-main{background:radial-gradient(ellipse 85% 420px at 0 0,#476967a8,transparent 100%),radial-gradient(ellipse 85% 500px at 100% 0,#69517dcb,transparent 100%),radial-gradient(ellipse 70% 330px at 10% 430px,#525a354d,transparent 100%),#111014;padding-left:14px;padding-right:14px}
+/* Keep the ambient light attached to the viewport, not to the document height. */
+main{isolation:isolate;background:var(--bg);padding-left:14px;padding-right:14px}
+main::before{content:"";position:fixed;inset:0 auto 0 50%;width:min(100%,480px);transform:translateX(-50%);z-index:-1;pointer-events:none;background:radial-gradient(ellipse 88% 62% at 0 0,#476967b8,transparent 100%),radial-gradient(ellipse 92% 68% at 100% 0,#69517de0,transparent 100%),radial-gradient(ellipse 82% 57% at 0 80%,#525a3566,transparent 100%),radial-gradient(ellipse 80% 52% at 100% 100%,#78516a70,transparent 100%),#111014}
+@media print{main::before{display:none}}
 h1{font-size:28px;font-weight:600;letter-spacing:-1px}h2{font-size:16px;font-weight:550}small{color:var(--muted)}
 button{background:#ffffff0e;border:1px solid #ffffff20;color:var(--text);font-weight:500;border-radius:16px}button:hover:not(:disabled){border-color:#ffffff65}
 header>button,.sheet>.row:first-child>button{border-radius:50%;width:44px;padding:0;display:grid;place-items:center;background:#ffffff15}
