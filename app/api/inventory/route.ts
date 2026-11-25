@@ -5,8 +5,9 @@ export const runtime='nodejs';
 export const preferredRegion='sin1';
 const headers={'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff'};
 function reply(body:unknown,status=200){return NextResponse.json(body,{status,headers})}
-let dbClient:ReturnType<typeof createClient>|undefined;
-function getDatabase(){return dbClient??=createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false}});}
+function makeDatabase(){return createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false}});}
+let dbClient:ReturnType<typeof makeDatabase>|undefined;
+function getDatabase(){return dbClient??=makeDatabase();}
 async function dispatch(action:string,data:Record<string,unknown>={}){
  const token=process.env.PACKAGING_SERVER_TOKEN;
  if(!token)return reply({error:'Máy chủ chưa được cấu hình'},503);
