@@ -32,3 +32,12 @@ input,select,textarea{background:#18171dc9;border:1px solid #ffffff22;color:var(
 
 /* Immediate scrolling and native touch responsiveness. */
 html,body{scroll-behavior:auto}button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.back-to-top{touch-action:none;user-select:none;-webkit-user-select:none;width:46px;height:46px;min-height:46px;z-index:4;transition:none;animation:none}.back-to-top:active{filter:brightness(.92)}.nav button:active:not(:disabled),.variant-action:active:not(:disabled){filter:brightness(.88)}
+
+/* Independent app scroll surface: floating controls are siblings, not scroll descendants. */
+html:has(.app-shell),body:has(.app-shell){height:100%;overflow:hidden;overscroll-behavior:none}
+main.app-shell{height:100dvh;min-height:0;position:relative;overflow:hidden;padding:0}
+.app-scroll{height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scroll-behavior:auto;overflow-anchor:none;padding:max(12px,env(safe-area-inset-top)) 14px calc(110px + env(safe-area-inset-bottom));scrollbar-width:none}
+.app-scroll::-webkit-scrollbar{display:none}
+.back-to-top{touch-action:none;pointer-events:auto;z-index:4}
+.back-to-top.back-to-top-hidden{visibility:hidden;pointer-events:none}
+@media print{html:has(.app-shell),body:has(.app-shell){height:auto;overflow:visible}main.app-shell,.app-scroll{height:auto;overflow:visible;padding:0}}
