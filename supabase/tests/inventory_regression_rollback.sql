@@ -1,0 +1,146 @@
+do $qa$
+declare
+ tok text:=gen_random_uuid()::text||gen_random_uuid()::text; prefix text:='QA_'||replace(gen_random_uuid()::text,'-','');
+ dy date:=(now() at time zone 'Asia/Ho_Chi_Minh')::date;
+ boxp uuid; bagp uuid; b uuid; bt uuid; bf uuid; t uuid; tt uuid; tf uuid;
+ mid uuid; oid uuid; fid uuid; pid uuid; bid uuid; bulk uuid; did uuid; did2 uuid; cv uuid;
+ req jsonb; old_j jsonb; new_j jsonb; snap jsonb; diff jsonb; fresh jsonb; base text;
+ tests text[]:='{}'; original_hash text; final_hash text;
+begin
+ select md5(string_agg(to_jsonb(v)::text,',' order by v.id)) into original_hash from public.variants v;
+ begin
+  begin
+   perform public.packaging_api('invalid-token','list','{}');
+   raise exception 'Invalid token accepted';
+  exception when insufficient_privilege then null; end;
+  tests:=array_append(tests,'01 Authentication rejects invalid token');
+  update private.app_access set token_hash=sha256(convert_to(tok,'UTF8')) where singleton;
+  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BOX','name','QA Hộp','unit','Cái','category','box_tray'));
+  perform public.packaging_api(tok,'product',jsonb_build_object('code',prefix||'_BAG','name','QA Túi','unit','Cái','category','bag'));
+  select id into boxp from public.products where code=prefix||'_BOX';
+  select id into bagp from public.products where code=prefix||'_BAG';
+  select id into b from public.variants where product_id=boxp and logo='Không logo';
+  select id into bt from public.variants where product_id=boxp and logo='Logo Tết';
+  select id into bf from public.variants where product_id=boxp and logo='Logo Tết + FM';
+  select id into t from public.variants where product_id=bagp and logo='Không logo';
+  select id into tt from public.variants where product_id=bagp and logo='Logo Tết';
+  select id into tf from public.variants where product_id=bagp and logo='Logo Tết + FM';
+  if (select count(*) from public.variants where product_id in (boxp,bagp))<>6 or b is null or bt is null or bf is null or t is null or tt is null or tf is null then raise exception 'Product variants failed';end if;
+  tests:=array_append(tests,'02 Product creation, categories, three logo variants');
+  mid:=gen_random_uuid();
+  req:=jsonb_build_object('id',mid,'variant_id',b,'kind','in','qty',1000,'day',dy,'note','QA');
+  perform public.packaging_api(tok,'movement',req);
+  perform public.packaging_api(tok,'movement',req);
+  perform public.packaging_api(tok,'movement',jsonb_build_object('id',gen_random_uuid(),'variant_id',t,'kind','in','qty',1000,'day',dy,'note','QA'));
+  if (select balance from public.variants where id=b)<>1000 then raise exception 'Receipt/replay wrong';end if;
+  tests:=array_append(tests,'03 Receipt and duplicate prevention');
+  oid:=gen_random_uuid();fid:=gen_random_uuid();
+  perform public.packaging_api(tok,'movement',jsonb_build_object('id',oid,'variant_id',b,'kind','out','qty',10,'day',dy,'note','QA'));
+  perform public.packaging_api(tok,'movement',jsonb_build_object('id',fid,'variant_id',b,'kind','fault','qty',2,'day',dy,'note','QA'));
+  if (select balance from public.variants where id=b)<>988 then raise exception 'Out/fault wrong';end if;
+  perform public.packaging_api(tok,'note',jsonb_build_object('id',oid,'note','QA updated'));
+  if (select note from public.movements where id=oid)<>'QA updated' or (select balance from public.variants where id=b)<>988 then raise exception 'Note changed stock';end if;
+  perform public.packaging_api(tok,'void',jsonb_build_object('id',oid));
+  perform public.packaging_api(tok,'void',jsonb_build_object('id',fid));
+  if (select balance from public.variants where id=b)<>1000 then raise exception 'Undo wrong';end if;
+  tests:=array_append(tests,'04 Direct outbound, fault, edit note, undo');
+  begin
+   perform public.packaging_api(tok,'movement',jsonb_build_object('id',gen_random_uuid(),'variant_id',b,'kind','out','qty',1001,'day',dy,'note','QA'));
+   raise exception 'Negative stock accepted';
+  exception when raise_exception then if sqlerrm<>'Tồn khả dụng không đủ' then raise;end if;end;
+  tests:=array_append(tests,'05 Reject insufficient stock');
+  pid:=gen_random_uuid();bid:=gen_random_uuid();
+  req:=jsonb_build_object('id',pid,'variant_id',b,'bag_variant_id',tt,'bag_movement_id',bid,'qty',10,'day',dy,'note','QA','remember_pair',true);
+  begin
+   perform public.packaging_api(tok,'paired_out',req);raise exception 'Empty bag accepted';
+  exception when raise_exception then if sqlerrm<>'Tồn túi không đủ' then raise;end if;end;
+  if (select balance from public.variants where id=b)<>1000 or (select preferred_bag_variant_id from public.variants where id=b) is not null then raise exception 'Pair failure changed stock/mapping';end if;
+  req:=jsonb_set(req,'{bag_variant_id}',to_jsonb(t));
+  perform public.packaging_api(tok,'paired_out',req);
+  perform public.packaging_api(tok,'paired_out',req);
+  if (select balance from public.variants where id=b)<>990 or (select balance from public.variants where id=t)<>990 or (select preferred_bag_variant_id from public.variants where id=b) is distinct from t then raise exception 'Pair export or memory incorrect';end if;
+  perform public.packaging_api(tok,'void',jsonb_build_object('id',bid));
+  if (select balance from public.variants where id=b)<>1000 or (select balance from public.variants where id=t)<>1000 then raise exception 'Pair undo failed';end if;
+  tests:=array_append(tests,'06 Paired out, remember, insufficient stock, retry, paired undo');
+  begin
+   perform public.packaging_api(tok,'remember_pair',jsonb_build_object('box_variant_id',b,'bag_variant_id',bt));raise exception 'Invalid pair accepted';
+  exception when raise_exception then if sqlerrm<>'Cặp hộp túi không hợp lệ' then raise;end if;end;
+  perform public.packaging_api(tok,'remember_pair',jsonb_build_object('box_variant_id',b,'bag_variant_id',tt));
+  if (select preferred_bag_variant_id from public.variants where id=b) is distinct from tt then raise exception 'Pair replace failed';end if;
+  perform public.packaging_api(tok,'remember_pair',jsonb_build_object('box_variant_id',b,'bag_variant_id',null));
+  if (select preferred_bag_variant_id from public.variants where id=b) is not null then raise exception 'Pair clear failed';end if;
+  tests:=array_append(tests,'07 Pair validation, replacement, clearing');
+  bulk:=gen_random_uuid();
+  req:=jsonb_build_object('id',bulk,'day',dy,'note','QA','lines',jsonb_build_array(jsonb_build_object('variant_id',b,'qty',5),jsonb_build_object('variant_id',tt,'qty',7)));
+  begin
+   perform public.packaging_api(tok,'bulk_out',req);raise exception 'Empty bulk line accepted';
+  exception when raise_exception then if sqlerrm<>'Có mã không đủ tồn kho' then raise;end if;end;
+  if (select balance from public.variants where id=b)<>1000 then raise exception 'Bulk partial write';end if;
+  req:=jsonb_set(req,'{lines,1,variant_id}',to_jsonb(t));
+  perform public.packaging_api(tok,'bulk_out',req);perform public.packaging_api(tok,'bulk_out',req);
+  if (select balance from public.variants where id=b)<>995 or (select balance from public.variants where id=t)<>993 or (select count(*) from public.movements where bulk_out_id=bulk)<>2 then raise exception 'Bulk wrong';end if;
+  select id into oid from public.movements where bulk_out_id=bulk limit 1;
+  perform public.packaging_api(tok,'void',jsonb_build_object('id',oid));
+  if (select balance from public.variants where id=b)<>1000 or (select balance from public.variants where id=t)<>1000 then raise exception 'Bulk undo failed';end if;
+  tests:=array_append(tests,'08 Bulk export, atomic rejection, retry, undo');
+  did:=gen_random_uuid();
+  req:=jsonb_build_object('id',did,'version',0,'day',dy,'name','QA 90 set','note','QA','lines',jsonb_build_array(jsonb_build_object('variant_id',b,'initial',90,'extra',0,'fault',0,'returned',0),jsonb_build_object('variant_id',t,'initial',90,'extra',0,'fault',0,'returned',0)),'remember_pairs',jsonb_build_array(jsonb_build_object('box_variant_id',b,'bag_variant_id',t)));
+  snap:=public.packaging_api(tok,'draft_save',req);
+  if (select balance from public.variants where id=b)<>1000 or private.reserved_qty(b,null)<>90 or (select preferred_bag_variant_id from public.variants where id=b) is distinct from t or exists(select 1 from public.movements where draft_id=did) then raise exception 'Draft save or memory wrong';end if;
+  begin
+   perform public.packaging_api(tok,'archive',jsonb_build_object('id',boxp));raise exception 'Archived reserved product';
+  exception when raise_exception then if sqlerrm<>'Mã đang có phiếu xuất nháp' then raise;end if;end;
+  begin
+   perform public.packaging_api(tok,'movement',jsonb_build_object('id',gen_random_uuid(),'variant_id',b,'kind','out','qty',911,'day',dy,'note','QA'));raise exception 'Reserved stock used';
+  exception when raise_exception then if sqlerrm<>'Không đủ tồn sau khi trừ hàng giữ chỗ' then raise;end if;end;
+  tests:=array_append(tests,'09 Draft save, paired memory, reservation and archive guards');
+  req:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(req,'{version}','1'),'{lines,0,extra}','5'),'{lines,0,fault}','5'),'{lines,1,extra}','2'),'{lines,1,fault}','2');
+  perform public.packaging_api(tok,'draft_finish',req);
+  perform public.packaging_api(tok,'draft_finish',req);
+  if (select balance from public.variants where id=b)<>905 or (select balance from public.variants where id=t)<>908 or (select count(*) from public.movements where draft_id=did)<>4 or private.reserved_qty(b,null)<>0 then raise exception 'Draft completion wrong';end if;
+  select id into oid from public.movements where draft_id=did limit 1;perform public.packaging_api(tok,'void',jsonb_build_object('id',oid));
+  if (select balance from public.variants where id=b)<>1000 or (select balance from public.variants where id=t)<>1000 or (select status from private.issue_drafts where id=did)<>'voided' then raise exception 'Draft undo wrong';end if;
+  tests:=array_append(tests,'10 Draft 90+5 box / 90+2 bag, completion, replay, undo');
+  did2:=gen_random_uuid();
+  req:=jsonb_build_object('id',did2,'version',0,'day',dy,'name','QA cancel','note','','lines',jsonb_build_array(jsonb_build_object('variant_id',b,'initial',5,'extra',0,'fault',0,'returned',0)));
+  perform public.packaging_api(tok,'draft_save',req);
+  perform public.packaging_api(tok,'draft_cancel',jsonb_build_object('id',did2,'version',1,'returned_all',true));
+  if private.reserved_qty(b,null)<>0 then raise exception 'Cancel did not release';end if;
+  tests:=array_append(tests,'11 Cancel draft and release reservation');
+  cv:=gen_random_uuid(); old_j:=jsonb_build_object(b::text,1000,bt::text,0,bf::text,0);new_j:=jsonb_build_object(b::text,900,bt::text,50,bf::text,50);
+  req:=jsonb_build_object('id',cv,'product_id',boxp,'before_qty',old_j,'after_qty',new_j,'note','QA');
+  begin
+   perform public.packaging_api(tok,'convert_logo',jsonb_set(req,array['after_qty',bt::text],'51'));raise exception 'Unequal total accepted';
+  exception when raise_exception then if sqlerrm<>'Tổng tồn mã cha phải giữ nguyên' then raise;end if;end;
+  perform public.packaging_api(tok,'convert_logo',req);perform public.packaging_api(tok,'convert_logo',req);
+  if (select sum(balance) from public.variants where product_id=boxp)<>1000 or (select balance from public.variants where id=b)<>900 or (select balance from public.variants where id=bt)<>50 or (select balance from public.variants where id=bf)<>50 then raise exception 'Conversion wrong';end if;
+  perform public.packaging_api(tok,'undo_conversion',jsonb_build_object('id',cv));
+  if (select balance from public.variants where id=b)<>1000 then raise exception 'Conversion undo wrong';end if;
+  tests:=array_append(tests,'12 Logo redistribution 1000 -> 900/50/50, invalid total, replay, undo');
+  perform public.packaging_api(tok,'archive',jsonb_build_object('id',boxp));
+  if (select archived_at from public.products where id=boxp) is null then raise exception 'Archive failed';end if;
+  begin
+   perform public.packaging_api(tok,'movement',jsonb_build_object('id',gen_random_uuid(),'variant_id',b,'kind','out','qty',1,'day',dy,'note','QA'));raise exception 'Archived movement accepted';
+  exception when raise_exception then if sqlerrm<>'Mã đã xóa hoặc không tồn tại' then raise;end if;end;
+  perform public.packaging_api(tok,'restore',jsonb_build_object('id',boxp));
+  if (select archived_at from public.products where id=boxp) is not null or (select balance from public.variants where id=b)<>1000 then raise exception 'Restore failed';end if;
+  tests:=array_append(tests,'13 Soft delete, blocked movement, restore');
+  snap:=public.packaging_api(tok,'list','{}');base:=snap->>'revision';
+  diff:=public.packaging_api(tok,'sync',jsonb_build_object('revision',base,'_delta_revision',base));
+  if diff->>'unchanged'<>'true' then raise exception 'Revision check failed';end if;
+  diff:=public.packaging_api(tok,'remember_pair',jsonb_build_object('box_variant_id',b,'bag_variant_id',tt,'_delta_revision',base));
+  fresh:=public.packaging_api(tok,'list','{}');
+  if diff->>'delta'<>'true' or not(diff ? 'variants') or diff ?| array['products','movements','drafts','conversions'] or (snap||(diff-'delta'-'base_revision'))<>fresh then raise exception 'Delta merge failed';end if;
+  tests:=array_append(tests,'14 Delta sync, merge, revision and pair change');
+  perform private.capture_inventory_backup();
+  snap:=public.packaging_api(tok,'backup_list','{}');if jsonb_array_length(snap->'backups')<1 then raise exception 'Backup missing';end if;
+  snap:=public.packaging_api(tok,'backup_download',jsonb_build_object('day',dy));
+  if not exists(select 1 from jsonb_array_elements(snap->'variants') x where x->>'id'=b::text and x->>'preferred_bag_variant_id'=tt::text) then raise exception 'Backup pair missing';end if;
+  tests:=array_append(tests,'15 Backup capture, list, download includes remembered pair');
+  raise sqlstate 'PT001' using message='Rollback QA';
+ exception when sqlstate 'PT001' then null;end;
+ select md5(string_agg(to_jsonb(v)::text,',' order by v.id)) into final_hash from public.variants v;
+ if original_hash is distinct from final_hash or exists(select 1 from public.products where code like prefix||'%') then raise exception 'QA cleanup mismatch';end if;
+ perform set_config('packaging.qa_result',to_jsonb(tests)::text,true);
+end $qa$;
+select current_setting('packaging.qa_result',true)::jsonb as passed,(select count(*) from public.products) products,(select count(*) from public.variants) variants,(select sum(balance) from public.variants) stock,(select count(*) from public.movements) movements,(select count(*) from private.issue_drafts) drafts,(select count(*) from private.logo_conversions) conversions,(select count(*) from private.bulk_out_requests) bulk,(select count(*) from public.variants where preferred_bag_variant_id is not null) remembered_pairs,(select count(*) from public.products where code like 'QA_%') qa_products;
