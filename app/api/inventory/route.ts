@@ -18,5 +18,5 @@ export async function POST(req:NextRequest){
  const origin=req.headers.get('origin'),host=req.headers.get('host');
  if(!origin||!host||!['https://'+host,'http://'+host].includes(origin)||req.headers.get('sec-fetch-site')==='cross-site')return reply({error:'Yêu cầu không hợp lệ'},403);
  if(!req.headers.get('content-type')?.startsWith('application/json'))return reply({error:'Yêu cầu JSON'},415);
- try{const raw=await req.text();if(raw.length>12000)return reply({error:'Dữ liệu quá lớn'},413);const body=JSON.parse(raw);if(!body||!['product','variant','movement','void','note'].includes(body.action)||!body.data||typeof body.data!=='object'||Array.isArray(body.data))return reply({error:'Thao tác không hợp lệ'},400);return dispatch(body.action,body.data)}catch{return reply({error:'Dữ liệu không hợp lệ'},400)}
+ try{const raw=await req.text();if(raw.length>12000)return reply({error:'Dữ liệu quá lớn'},413);const body=JSON.parse(raw);if(!body||!['product','movement','void','note'].includes(body.action)||!body.data||typeof body.data!=='object'||Array.isArray(body.data))return reply({error:'Thao tác không hợp lệ'},400);return dispatch(body.action,body.data)}catch{return reply({error:'Dữ liệu không hợp lệ'},400)}
 }
