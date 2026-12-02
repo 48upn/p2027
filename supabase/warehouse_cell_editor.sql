@@ -25,6 +25,7 @@ create table if not exists public.warehouse_pallet_items (
 alter table public.warehouse_pallets enable row level security;
 alter table public.warehouse_pallet_items enable row level security;
 revoke all on public.warehouse_pallets, public.warehouse_pallet_items from public, anon, authenticated;
+create index if not exists warehouse_pallet_items_product_idx on public.warehouse_pallet_items(product_id);
 create table if not exists private.warehouse_layout_revision (
   singleton boolean primary key default true check (singleton),
   revision bigint not null default 1
