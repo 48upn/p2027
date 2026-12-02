@@ -33,6 +33,7 @@ export default function WarehouseLayout({products}:{products:Product[]}){
  const [draftPallets,setDraftPallets]=useState<DraftPallet[]>([]);
  const [skuSearch,setSkuSearch]=useState<Record<string,string>>({});
  const [loading,setLoading]=useState(true);
+ const [loaded,setLoaded]=useState(false);
  const [busy,setBusy]=useState(false);
  const [online,setOnline]=useState(true);
  const [error,setError]=useState('');
@@ -71,7 +72,8 @@ export default function WarehouseLayout({products}:{products:Product[]}){
    if(!response.ok)throw new Error(body.error||'Không tải được vị trí kho');
    setPallets(Array.isArray(body.pallets)?body.pallets:[]);
    setRevision(String(body.revision||'1'));
-  }catch(e){setError(e instanceof Error?e.message:'Không tải được vị trí kho');}
+   setLoaded(true);
+  }catch(e){setLoaded(false);setError(e instanceof Error?e.message:'Không tải được vị trí kho');}
   finally{setLoading(false);}
  },[]);
  useEffect(()=>{void loadLayout();},[loadLayout]);
@@ -106,6 +108,7 @@ export default function WarehouseLayout({products}:{products:Product[]}){
    if(draftPallets.some(p=>!p.label.trim()))throw new Error('Tên pallet không được để trống');
    if(draftPallets.some(p=>p.label.trim().length>40))throw new Error('Tên pallet tối đa 40 ký tự');
    if(draftPallets.some(p=>p.productIds.length===0))throw new Error('Mỗi pallet cần ít nhất một mã hàng');
+   if(draftPallets.some(p=>p.productIds.length>50))throw new Error('Mỗi pallet tối đa 50 mã hàng');
    const payload={action:'save',data:{expected_revision:revision,location_code:editing.location_code,pallets:draftPallets.map(p=>({label:p.label.trim(),items:p.productIds.map(product_id=>({product_id}))}))}};
    const response=await fetch('/api/warehouse-layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
    const body=await response.json();
@@ -133,7 +136,7 @@ export default function WarehouseLayout({products}:{products:Product[]}){
      const location_code=slot.code+'-T'+tier,cellPallets=palletsByLocation.get(location_code)||[];
      const codeSet=new Set(cellPallets.flatMap(p=>p.items.map(i=>i.product_id)));
      const previews=Array.from(codeSet).map(id=>productById.get(id)?.code||'').filter(Boolean).slice(0,2);
-     return <button type="button" key={location_code} className={'warehouse-cell'+(cellPallets.length?' warehouse-cell-filled':'')} disabled={loading||!online} onClick={()=>openCell(slot,tier)}>
+     return <button type="button" key={location_code} className={'warehouse-cell'+(cellPallets.length?' warehouse-cell-filled':'')} disabled={loading||!loaded} onClick={()=>openCell(slot,tier)}>
       <span className="warehouse-cell-tier">T{tier}</span><b>{cellPallets.length?cellPallets.length+' pallet':'Trống'}</b><small>{codeSet.size} mã hàng</small>
       {previews.length>0&&<span className="warehouse-cell-preview">{previews.join(' · ')}{codeSet.size>2?' …':''}</span>}
      </button>;
@@ -152,13 +155,13 @@ export default function WarehouseLayout({products}:{products:Product[]}){
       <small className="warehouse-field-label">MÃ HÀNG</small>
       {p.productIds.map(id=>{const product=productById.get(id);return <div className="warehouse-assigned-product" key={id}><span><b>{product?.code||'Mã không tồn tại'}</b><small>{product?.name||id}{product?.archived_at?' · Đã lưu trữ':''}</small></span><button type="button" aria-label="Bỏ mã hàng" disabled={busy} onClick={()=>removeProduct(p.key,id)}><X size={16}/></button></div>;})}
       <div className="warehouse-sku-search"><Search size={16}/><input type="search" placeholder="Tìm mã hoặc tên sản phẩm..." value={skuSearch[p.key]||''} onChange={e=>setSkuSearch(rows=>({...rows,[p.key]:e.target.value}))}/></div>
-      {results.length>0&&<div className="warehouse-sku-results">{results.map(({product})=><button type="button" key={product.id} disabled={p.productIds.includes(product.id)} onClick={()=>addProduct(p.key,product.id)}><span><b>{product.code}</b><small>{product.name}</small></span><Plus size={16}/></button>)}</div>}
+      {results.length>0&&<div className="warehouse-sku-results">{results.map(({product})=><button type="button" key={product.id} disabled={p.productIds.includes(product.id)||p.productIds.length>=50} onClick={()=>addProduct(p.key,product.id)}><span><b>{product.code}</b><small>{product.name}</small></span><Plus size={16}/></button>)}</div>}
       {term.trim()&&results.length===0&&<small className="warehouse-muted">Không tìm thấy mã hàng.</small>}
      </article>;
     })}
     {draftPallets.length===0&&<p className="warehouse-empty">Ô này chưa có pallet. Nhấn “Thêm pallet” để bắt đầu.</p>}
     <button type="button" className="warehouse-add-pallet full" disabled={busy||draftPallets.length>=50} onClick={addPallet}><Plus size={17}/> Thêm pallet</button>
-    {error&&<p className="error">{error}</p>}
+    {error&&<div className="error"><p>{error}</p><button type="button" disabled={busy} onClick={()=>{setEditing(null);void loadLayout();}}>Tải lại dữ liệu</button></div>}
     <div className="warehouse-edit-actions"><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Hủy</button><button type="button" className="primary" disabled={busy||!online} onClick={()=>void saveCell()}><Save size={17}/>{busy?'Đang lưu…':'Lưu ô'}</button></div>
     {!online&&<small className="warehouse-muted">Cần kết nối mạng để lưu thay đổi.</small>}
    </section>

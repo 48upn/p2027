@@ -22,8 +22,6 @@ create table if not exists public.warehouse_pallet_items (
   constraint warehouse_pallet_items_order_unique unique(pallet_id, sort_order),
   constraint warehouse_pallet_items_product_unique unique(pallet_id, product_id)
 );
-create index if not exists warehouse_pallets_location_idx on public.warehouse_pallets(location_code, sort_order);
-create index if not exists warehouse_pallet_items_product_idx on public.warehouse_pallet_items(product_id);
 alter table public.warehouse_pallets enable row level security;
 alter table public.warehouse_pallet_items enable row level security;
 revoke all on public.warehouse_pallets, public.warehouse_pallet_items from public, anon, authenticated;
@@ -88,7 +86,7 @@ begin
           raise exception 'Mã hàng không hợp lệ';
         end if;
         product_key:=(item_row.value->>'product_id')::uuid;
-        if not exists(select 1 from public.products where id=product_key and archived_at is null) then
+        if not exists(select 1 from public.products where id=product_key) then
           raise exception 'Mã hàng không tồn tại hoặc đã xóa';
         end if;
         insert into public.warehouse_pallet_items(pallet_id,product_id,sort_order)
