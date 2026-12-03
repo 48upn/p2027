@@ -11,8 +11,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 async function dispatch(action:string,productId:string,mimeType:string|null=null,imageBase64:string|null=null){
  const token=process.env.PACKAGING_SERVER_TOKEN;
  if(!token)return {error:reply({error:'Máy chủ chưa được cấu hình'},503)};
- const result=await (db??=getDatabase()).rpc('packaging_product_image_api',{
-  p_token:token,p_action:action,p_product_id:productId,p_mime_type:mimeType,p_image_base64:imageBase64
+ const rpcAction=action==='get'?'image_get':action==='put'?'image_put':'image_delete';
+ const result=await (db??=getDatabase()).rpc('packaging_api',{
+  p_token:token,p_action:rpcAction,p_data:{product_id:productId,mime_type:mimeType,image_base64:imageBase64}
  });
  if(result.error){
   const message=result.error.message;
