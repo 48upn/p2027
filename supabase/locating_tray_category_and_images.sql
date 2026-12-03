@@ -1,4 +1,5 @@
 -- Third product class: locating trays, plus private compressed reference images.
+-- Image read/write uses the existing token-gated packaging_api RPC via image_get/image_put/image_delete.
 begin;
 alter table public.products drop constraint if exists products_category_valid;
 alter table public.products add constraint products_category_valid check(category in ('box_tray','bag','locating_tray'));
@@ -21,53 +22,7 @@ create table if not exists private.product_images(
 );
 alter table private.product_images enable row level security;
 revoke all on private.product_images from public,anon,authenticated;
-create or replace function public.packaging_product_image_api(
-  p_token text,
-  p_action text,
-  p_product_id uuid,
-  p_mime_type text default null,
-  p_image_base64 text default null
-) returns jsonb
-language plpgsql
-security definer
-set search_path=''
-as $$
-declare image_bytes bytea; image_mime text; image_updated timestamptz;
-begin
-  if not private.valid_app_token(p_token) then raise exception 'Không có quyền' using errcode='42501'; end if;
-  perform set_config('packaging.server_token',p_token,true);
-  if p_product_id is null then raise exception 'Mã sản phẩm không hợp lệ'; end if;
-  case p_action
-    when 'get' then
-      select mime_type,image_data,updated_at into image_mime,image_bytes,image_updated
-      from private.product_images where product_id=p_product_id;
-      if not found then raise exception 'Ảnh không tồn tại'; end if;
-      return jsonb_build_object('mime_type',image_mime,'image_base64',encode(image_bytes,'base64'),'updated_at',image_updated);
-    when 'put' then
-      if p_mime_type is distinct from 'image/webp' or p_image_base64 is null or length(p_image_base64) not between 1 and 165000 then
-        raise exception 'Ảnh không hợp lệ hoặc vượt dung lượng cho phép';
-      end if;
-      image_bytes:=decode(p_image_base64,'base64');
-      if octet_length(image_bytes)>120000 then raise exception 'Ảnh sau nén phải nhỏ hơn 120 KB'; end if;
-      if not exists(select 1 from public.products where id=p_product_id and category='locating_tray' and archived_at is null) then
-        raise exception 'Chỉ mã khay định vị đang hoạt động mới được thêm ảnh';
-      end if;
-      insert into private.product_images(product_id,mime_type,image_data,updated_at)
-      values(p_product_id,'image/webp',image_bytes,now())
-      on conflict(product_id) do update set mime_type=excluded.mime_type,image_data=excluded.image_data,updated_at=now();
-      update public.products set image_updated_at=now() where id=p_product_id;
-      return jsonb_build_object('saved',true);
-    when 'delete' then
-      delete from private.product_images where product_id=p_product_id;
-      update public.products set image_updated_at=null where id=p_product_id;
-      return jsonb_build_object('deleted',true);
-    else raise exception 'Thao tác ảnh không hợp lệ';
-  end case;
-end;
-$$;
-revoke all on function public.packaging_product_image_api(text,text,uuid,text,text) from public,authenticated;
-grant execute on function public.packaging_product_image_api(text,text,uuid,text,text) to anon;
-
+drop function if exists public.packaging_product_image_api(text,text,uuid,text,text);
 CREATE OR REPLACE FUNCTION private.inventory_dispatch(p_token text, p_action text, p_data jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -78,7 +33,7 @@ declare q integer; v_id uuid; m_id uuid; d date; k text; opening integer; minimu
 if not private.valid_app_token(p_token) then raise exception 'Không có quyền' using errcode='42501'; end if;
 perform set_config('packaging.server_token',p_token,true);
 delta_since:=p_data->>'_delta_revision'; p_data:=p_data-'_delta_revision';
-if p_action not in ('list','sync','backup_list','backup_download') then perform 1 from private.inventory_revision where singleton for update; end if;
+if p_action not in ('list','sync','backup_list','backup_download','image_get') then perform 1 from private.inventory_revision where singleton for update; end if;
 case p_action
 when 'list','sync' then
 return private.inventory_snapshot(delta_since,case when p_action='sync' then p_data->>'revision' else null end);
@@ -88,6 +43,31 @@ when 'backup_download' then
 select payload into stored_payload from private.inventory_backups where backup_day=(p_data->>'day')::date;
 if not found then raise exception 'Không tìm thấy bản sao lưu'; end if;
 return stored_payload;
+when 'image_get' then
+v_id:=(p_data->>'product_id')::uuid;
+select jsonb_build_object('mime_type',mime_type,'image_base64',encode(image_data,'base64'),'updated_at',updated_at)
+into stored_payload from private.product_images where product_id=v_id;
+if not found then raise exception 'Ảnh không tồn tại'; end if;
+return stored_payload;
+when 'image_put' then
+v_id:=(p_data->>'product_id')::uuid;
+if p_data->>'mime_type' is distinct from 'image/webp' or p_data->>'image_base64' is null or length(p_data->>'image_base64') not between 1 and 165000 then
+ raise exception 'Ảnh không hợp lệ hoặc vượt dung lượng cho phép';
+end if;
+if octet_length(decode(p_data->>'image_base64','base64'))>120000 then raise exception 'Ảnh sau nén phải nhỏ hơn 120 KB'; end if;
+if not exists(select 1 from public.products where id=v_id and category='locating_tray' and archived_at is null) then
+ raise exception 'Chỉ mã khay định vị đang hoạt động mới được thêm ảnh';
+end if;
+insert into private.product_images(product_id,mime_type,image_data,updated_at)
+values(v_id,'image/webp',decode(p_data->>'image_base64','base64'),now())
+on conflict(product_id) do update set mime_type=excluded.mime_type,image_data=excluded.image_data,updated_at=now();
+update public.products set image_updated_at=now() where id=v_id;
+return jsonb_build_object('saved',true);
+when 'image_delete' then
+v_id:=(p_data->>'product_id')::uuid;
+delete from private.product_images where product_id=v_id;
+update public.products set image_updated_at=null where id=v_id;
+return jsonb_build_object('deleted',true);
 when 'product' then
 if coalesce(length(btrim(p_data->>'code')),0) not between 1 and 100 or coalesce(length(btrim(p_data->>'name')),0) not between 1 and 300 or coalesce(length(btrim(p_data->>'unit')),0) not between 1 and 50 then raise exception 'Mã, tên hoặc đơn vị không hợp lệ'; end if;
 if p_data ? 'category' and coalesce(p_data->>'category','') not in ('box_tray','bag','locating_tray') then raise exception 'Loại sản phẩm không hợp lệ'; end if;
