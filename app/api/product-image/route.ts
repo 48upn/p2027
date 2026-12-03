@@ -28,7 +28,7 @@ export async function GET(req:NextRequest){
  if(!uuid.test(id))return reply({error:'Mã sản phẩm không hợp lệ'},400);
  try{
   const result=await dispatch('get',id);
-  if(result.error)return result.error;
+  if('error' in result)return result.error;
   const data=result.data as {mime_type?:string;image_base64?:string};
   if(data.mime_type!=='image/webp'||typeof data.image_base64!=='string')return reply({error:'Ảnh không hợp lệ'},500);
   const bytes=Buffer.from(data.image_base64,'base64');
@@ -47,6 +47,6 @@ export async function POST(req:NextRequest){
   if(!body||!['put','delete'].includes(body.action)||!uuid.test(String(body.product_id||'')))return reply({error:'Yêu cầu ảnh không hợp lệ'},400);
   if(body.action==='put'&&(body.mime_type!=='image/webp'||typeof body.image_base64!=='string'||body.image_base64.length>165000||body.image_base64.length===0))return reply({error:'Ảnh không hợp lệ hoặc vượt dung lượng cho phép'},400);
   const result=await dispatch(body.action,body.product_id,body.action==='put'?body.mime_type:null,body.action==='put'?body.image_base64:null);
-  return result.error||reply(result.data);
+  return 'error' in result?result.error:reply(result.data);
  }catch{return reply({error:'Dữ liệu ảnh không hợp lệ'},400);}
 }
