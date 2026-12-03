@@ -76,3 +76,20 @@ header .header-map-active{background:var(--gradient);color:#15141a;border-color:
 .warehouse-tier-pill{padding:6px 10px;border-radius:20px;background:#ffffff12;color:var(--cyan);font-size:11px;font-weight:700}
 .warehouse-readonly-note{margin:0;padding:10px 12px;border:1px solid #ffffff1c;border-radius:12px;background:#ffffff07;color:var(--muted);font-size:11px;line-height:1.55}
 @media(max-width:360px){.warehouse-slot-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.warehouse-map-card,.warehouse-locations{padding:10px}}
+
+/* Locating tray classification and reference photo controls */
+.stock-category-filter{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}
+.stock-category-filter::-webkit-scrollbar,.picker-panel .category-filter::-webkit-scrollbar{display:none}
+.stock-category-filter button{flex:1 0 auto;min-width:0;padding-left:10px;padding-right:10px;white-space:nowrap}
+.picker-panel .category-filter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.picker-panel .category-filter button{flex:1 0 auto;min-width:max-content}
+.product-category-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #ffffff18}
+.product-category-row span{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.product-category-row button{min-height:34px;padding:6px 11px;border-radius:12px;font-size:12px}
+.product-image-panel{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #ffffff18}
+.product-image-panel>img{width:92px;height:92px;flex:none;object-fit:cover;border-radius:17px;border:1px solid #ffffff28;background:#ffffff08}
+.product-image-empty{width:92px;height:92px;flex:none;display:grid;place-items:center;padding:8px;border:1px dashed #ffffff42;border-radius:17px;color:var(--muted);font-size:11px;text-align:center}
+.product-image-actions{display:flex;flex:1;flex-wrap:wrap;gap:8px}
+.product-image-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:8px 12px;font-size:12px}
+.image-sheet-preview{display:block;width:100%;max-height:260px;object-fit:contain;border:1px solid #ffffff28;border-radius:18px;background:#ffffff08;margin:8px 0 14px}
+.sheet input[type=file]{min-height:48px;padding:10px;background:#ffffff0d;border:1px dashed #ffffff40;font-size:13px}
