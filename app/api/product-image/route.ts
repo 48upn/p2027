@@ -34,7 +34,7 @@ export async function GET(req:NextRequest){
   if(data.mime_type!=='image/webp'||typeof data.image_base64!=='string')return reply({error:'Ảnh không hợp lệ'},500);
   const bytes=Buffer.from(data.image_base64,'base64');
   if(bytes.length>120000)return reply({error:'Ảnh vượt dung lượng cho phép'},500);
-  return new NextResponse(new Uint8Array(bytes),{status:200,headers:{...headers,'Content-Type':'image/webp','Content-Length':String(bytes.length)}});
+  return new NextResponse(new Uint8Array(bytes),{status:200,headers:{...headers,'Cache-Control':'private, max-age=3600, immutable','Content-Type':'image/webp','Content-Length':String(bytes.length)}});
  }catch{return reply({error:'Không thể tải ảnh'},503);}
 }
 export async function POST(req:NextRequest){
