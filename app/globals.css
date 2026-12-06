@@ -83,6 +83,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .pair-helper{margin-top:8px}.pair-helper-button{font-size:12px;text-align:left;color:var(--cyan);min-height:34px;padding:7px 10px;background:var(--field);white-space:normal}.pair-helper .bag-toggle{font-size:13px}.pair-helper .actions button{font-size:12px}
 
+.zero-stock-toggle{display:flex;align-items:center;gap:10px;margin:10px 0 4px;min-height:44px;color:#bce5ff;cursor:pointer}
+.zero-stock-toggle input{width:20px;height:20px;min-height:20px;flex:none;margin:0}
+
+.stock-filter-row{display:flex;align-items:center;gap:7px;margin:0 0 8px}
+.stock-filter-row select{flex:1;min-width:0;min-height:42px;padding:8px 10px}
+.stock-sort-arrow{flex:none;width:42px;min-width:42px;height:42px;min-height:42px;padding:0;font-size:22px;line-height:1;border-radius:10px}
+.low-stock-filter{flex:none;min-height:42px;padding:8px 10px}
+
 /* Inventory totals must not wrap, even with long Vietnamese product names. */
 .product-head{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:10px;align-items:center;width:100%}.product-head .product-info{min-width:0;overflow-wrap:anywhere}.product-head .product-quantity{min-width:max-content;white-space:nowrap;overflow-wrap:normal;word-break:normal;text-align:right;font-variant-numeric:tabular-nums}.product-head .number{display:block;white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:clamp(20px,6vw,29px);line-height:1.15;letter-spacing:-.7px}.stock-free{flex:0 0 auto;min-width:max-content}.stock-free .number{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:clamp(20px,6vw,29px);line-height:1.15}
 
@@ -105,20 +113,34 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .warehouse-searchbar input,.warehouse-sku-search input{border:0;background:transparent;min-width:0;flex:1;padding:9px 0;outline:none;box-shadow:none}
 .warehouse-searchbar button{border:0;background:transparent;padding:3px;min-height:32px;color:var(--muted)}
 .warehouse-success{font-size:12px;color:var(--success);background:#092c2a;border:1px solid #155d54;padding:9px 11px;border-radius:10px;margin:0}
+.warehouse-bay-slot{margin:12px 0;padding:10px;border:1px solid #1b4562;border-radius:13px;background:#0d1d2b}
+.warehouse-bay-slot-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.warehouse-bay-slot-heading b{font-size:11px;color:#bce5ff}.warehouse-bay-slot-heading small{font-size:10px;color:var(--muted)}
+.warehouse-bay-slot input{min-height:38px;padding:7px 9px;font-size:13px}
+.warehouse-bay-floor{border-color:#177b76;background:linear-gradient(145deg,#102b2b,#0d1d2b)}
+.warehouse-bay-floor .warehouse-bay-slot-heading b{color:#8df0d2}
 .warehouse-loading,.warehouse-empty{padding:22px 10px;text-align:center;color:var(--muted);font-size:13px}
-.warehouse-sheet{border:1px solid var(--border);border-radius:13px;overflow:hidden;background:#09121c}
-.warehouse-sheet-head,.warehouse-grid-row{display:grid;grid-template-columns:64px repeat(3,minmax(0,1fr));gap:4px;align-items:stretch;padding:5px}
-.warehouse-sheet-head{position:sticky;top:0;z-index:1;background:#13263a;border-bottom:1px solid var(--border);color:#bce5ff;font-size:10px;font-weight:800;text-align:center}
-.warehouse-sheet-head span:first-child{text-align:left;padding-left:4px}
-.warehouse-grid-row{border-bottom:1px solid #172b3c}.warehouse-grid-row:last-child{border-bottom:0}
-.warehouse-bay-label{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;padding:3px}
-.warehouse-bay-label b{font-size:11px;color:#dcecff;font-variant-numeric:tabular-nums}
-.warehouse-bay-label small{font-size:9px;line-height:1.2;overflow-wrap:anywhere}
-.warehouse-cell{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-width:0;min-height:67px;padding:6px 5px;border-radius:9px;border:1px solid #203b50;background:#0e1a27;color:var(--text);text-align:left}
-.warehouse-cell:disabled{opacity:.55}.warehouse-cell-filled{background:linear-gradient(145deg,#0c2a42,#111b2c);border-color:#0876a8}
-.warehouse-cell-tier{font-size:9px;color:var(--cyan);font-weight:800}
-.warehouse-cell b{font-size:10px;line-height:1.15;white-space:nowrap}.warehouse-cell small{font-size:9px;line-height:1.1}
-.warehouse-cell-preview{font-size:8px;line-height:1.2;color:#80cfff;overflow-wrap:anywhere}
+.warehouse-bay-list{display:grid;gap:8px}
+.warehouse-bay-card{min-width:0;padding:10px;border:1px solid #203b50;border-radius:13px;background:#0b1521}
+.warehouse-bay-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:2px 2px 8px;border:0;border-bottom:1px solid #1b3041;border-radius:0;background:transparent;text-align:left}
+.warehouse-bay-card-heading>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.warehouse-bay-card-heading b{font-size:14px;color:#dcecff;font-variant-numeric:tabular-nums}
+.warehouse-bay-card-heading small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.warehouse-bay-rack-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}
+.warehouse-slot-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0;min-height:66px;padding:7px 6px;border:1px solid #203b50;border-radius:9px;background:#0e1a27;color:var(--text);text-align:left}
+.warehouse-slot-card:disabled{opacity:.55}.warehouse-slot-filled{border-color:#0876a8;background:linear-gradient(145deg,#0c2a42,#111b2c)}
+.warehouse-slot-card small{font-size:9px;color:var(--cyan);font-weight:800}
+.warehouse-slot-card b{max-width:100%;font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+.warehouse-slot-card span{font-size:9px;color:var(--muted);line-height:1.2}
+.warehouse-bay-floor-preview{margin-top:9px;padding-top:8px;border-top:1px solid #1b3041}
+.warehouse-bay-floor-preview .warehouse-bay-slot-heading{margin-bottom:6px}
+.warehouse-bay-floor-preview .warehouse-bay-slot-heading b{color:#8df0d2}
+.warehouse-floor-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.warehouse-floor-list>button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-width:0;min-height:48px;padding:5px;border:1px solid #177b76;border-radius:8px;background:#102b2b;text-align:left}
+.warehouse-floor-list>button:disabled{opacity:.55}
+.warehouse-floor-list b{max-width:100%;font-size:10px;overflow-wrap:anywhere}
+.warehouse-floor-list small,.warehouse-floor-empty{font-size:9px;color:var(--muted)}
+.warehouse-bay-floor-preview .warehouse-add-pallet{min-height:38px;margin:8px 0 0}
 .warehouse-edit-overlay{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-end;justify-content:center;background:#02060bd9;padding-top:24px}
 .warehouse-edit-panel{width:min(480px,100%);max-height:92dvh;overflow:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid #176899;border-bottom:0;border-radius:22px 22px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 40px #0009}
 .warehouse-edit-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
@@ -145,4 +167,4 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .warehouse-add-pallet{display:flex;align-items:center;justify-content:center;gap:7px;margin:12px 0;background:#0b2940;border-color:#14628d;color:#80dcff}
 .warehouse-edit-actions{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin-top:14px}
 .warehouse-edit-actions button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px}.warehouse-edit-actions .primary{margin:0}
-@media(max-width:370px){.warehouse-sheet-head,.warehouse-grid-row{grid-template-columns:56px repeat(3,minmax(0,1fr));gap:3px;padding:4px}.warehouse-cell{padding:5px 3px}.warehouse-cell b{font-size:9px}.warehouse-cell small{font-size:8px}}
+@media(max-width:370px){.warehouse-bay-card{padding:8px}.warehouse-slot-card{padding:6px 4px;min-height:62px}.warehouse-floor-list{gap:3px}.warehouse-floor-list>button{padding:4px}.warehouse-floor-list b{font-size:9px}}

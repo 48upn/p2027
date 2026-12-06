@@ -12,10 +12,12 @@ async function dispatch(action:string,data:Record<string,unknown>={}){
  if(!token)return reply({error:'Máy chủ chưa được cấu hình'},503);
  try{
   const started=performance.now();
-  const result=await (db??=getDb()).rpc('packaging_warehouse_api',{p_token:token,p_action:action,p_data:data});
+  const result=await (db??=getDb()).rpc('packaging_warehouse_sheet_api',{p_token:token,p_action:action,p_data:data});
   if(result.error){
    const message=result.error.message;
-   const safe=['Vị trí kho vừa thay đổi, hãy tải lại trước khi lưu','Vị trí kho không hợp lệ','Danh sách pallet không hợp lệ','Tên pallet từ 1 đến 40 ký tự','Mỗi pallet cần từ 1 đến 50 mã hàng','Một ô tối đa 50 pallet','Một pallet không được lặp mã hàng','Mã hàng không hợp lệ','Mã hàng không tồn tại hoặc đã xóa'];
+   const safe=['Vị trí kho vừa thay đổi, hãy tải lại trước khi lưu','Vị trí kho không hợp lệ','Mã bay không hợp lệ','Dữ liệu tầng kệ không hợp lệ','Dãy pallet phía trước không hợp lệ','Danh sách pallet không hợp lệ','Tên pallet từ 1 đến 40 ký tự','Mỗi pallet cần từ 1 đến 50 mã hàng','Mỗi bay tối đa 5 pallet phía trước','Mỗi tầng kệ chỉ chứa 1 pallet','Mỗi tầng chỉ được gán đúng 1 mã hàng','Một pallet không được lặp mã hàng','Mã hàng không hợp lệ','Mã hàng không tồn tại hoặc đã xóa','Ô bảng tính không hợp lệ','Nhãn ô tối đa 100 ký tự'];
+   if(result.error.code==='42883'||result.error.code==='PGRST202')return reply({error:'Cần chạy warehouse_sheet_cells.sql và warehouse_rack_floor_types.sql trong Supabase SQL Editor theo thứ tự'},503);
+   if(data.kind==='bay'&&(message==='Ô bảng tính không hợp lệ'||message==='Vị trí kho không hợp lệ'))return reply({error:'Cần chạy warehouse_rack_floor_types.sql trong Supabase SQL Editor'},503);
    return reply({error:safe.includes(message)?message:result.error.code==='42501'?'Không có quyền':'Không thể lưu vị trí kho'},result.error.code==='42501'?403:400);
   }
   const response=reply(result.data);

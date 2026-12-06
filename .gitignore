@@ -4,3 +4,4 @@ node_modules/
 !.env.example
 .vercel/
 *.tsbuildinfo
+package-lock.json
