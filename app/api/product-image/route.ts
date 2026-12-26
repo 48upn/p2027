@@ -12,11 +12,6 @@ const headers={'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Op
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function reply(body:unknown,status=200){return NextResponse.json(body,{status,headers});}
 function getDatabase(){
- const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
- if(!key)return null;
- return createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-}
-function getPublicDatabase(){
  return createClient(process.env.SUPABASE_URL||'https://bueobiihsqxievnexonn.supabase.co',process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_8YXRgZTombrUSXAR9nBKgw_D-EZDd7d',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 }
 function validOrigin(req:NextRequest){
@@ -28,8 +23,8 @@ function isNotFound(error:{message:string;statusCode?:string}){return error.stat
 async function removeObject(db:NonNullable<ReturnType<typeof getDatabase>>,path:string){
  return db.storage.from(bucket).remove([path]);
 }
-async function readLegacyImage(id:string){
- const result=await getPublicDatabase().rpc('packaging_api',{p_action:'image_get',p_data:{product_id:id}});
+async function readLegacyImage(db:NonNullable<ReturnType<typeof getDatabase>>,id:string){
+ const result=await db.rpc('packaging_api',{p_action:'image_get',p_data:{product_id:id}});
  if(result.error){
   if(result.error.message==='Ảnh không tồn tại')return reply({error:'Ảnh không tồn tại'},404);
   console.error('Legacy product image read failed:',result.error.message);
@@ -46,13 +41,13 @@ export async function GET(req:NextRequest){
  const id=req.nextUrl.searchParams.get('id')||'';
  if(!uuid.test(id))return reply({error:'Mã sản phẩm không hợp lệ'},400);
  const db=getDatabase();
- if(!db){console.error('SUPABASE_SERVICE_ROLE_KEY is not configured');return reply({error:'Máy chủ chưa cấu hình lưu trữ ảnh'},503);}
  try{
-  const product=await db.from('products').select('image_storage_path').eq('id',id).maybeSingle();
+  const product=await db.rpc('packaging_product_image_info',{p_product_id:id});
   if(product.error){console.error('Product image metadata read failed:',product.error.message);return reply({error:'Không thể tải ảnh'},503);}
   if(!product.data)return reply({error:'Ảnh không tồn tại'},404);
-  if(product.data.image_storage_path){
-   const stored=await db.storage.from(bucket).download(product.data.image_storage_path);
+  const metadata=product.data as {image_storage_path?:string|null};
+  if(metadata.image_storage_path){
+   const stored=await db.storage.from(bucket).download(metadata.image_storage_path);
    if(!stored.error){
     const bytes=Buffer.from(await stored.data.arrayBuffer());
     if(bytes.length>maxImageBytes||!isWebp(bytes))return reply({error:'Ảnh không hợp lệ'},500);
@@ -60,7 +55,7 @@ export async function GET(req:NextRequest){
    }
    if(!isNotFound(stored.error)){console.error('Product image download failed:',stored.error.message);return reply({error:'Không thể tải ảnh'},503);}
   }
-  return readLegacyImage(id);
+  return readLegacyImage(db,id);
  }catch(error){console.error('Product image request failed:',error);return reply({error:'Không thể tải ảnh'},503);}
 }
 async function upload(req:NextRequest,id:string,db:NonNullable<ReturnType<typeof getDatabase>>){
@@ -75,9 +70,10 @@ async function upload(req:NextRequest,id:string,db:NonNullable<ReturnType<typeof
  const bytes=Buffer.from(await file.arrayBuffer());
  const preview=Buffer.from(previewBase64,'base64');
  if(bytes.length!==file.size||!isWebp(bytes)||preview.length===0||preview.length>maxPreviewBytes||!isWebp(preview))return reply({error:'Ảnh không hợp lệ hoặc vượt dung lượng cho phép'},400);
- const product=await db.from('products').select('category,archived_at,image_storage_path').eq('id',id).maybeSingle();
+ const product=await db.rpc('packaging_product_image_info',{p_product_id:id});
  if(product.error){console.error('Product validation failed:',product.error.message);return reply({error:'Không thể kiểm tra mã sản phẩm'},503);}
- if(!product.data||product.data.category!=='locating_tray'||product.data.archived_at)return reply({error:'Chỉ mã khay định vị đang hoạt động mới được thêm ảnh'},400);
+ const metadata=product.data as {active?:boolean;image_storage_path?:string|null}|null;
+ if(!metadata||!metadata.active)return reply({error:'Chỉ mã khay định vị đang hoạt động mới được thêm ảnh'},400);
  const path=id+'/'+randomUUID()+'.webp';
  const stored=await db.storage.from(bucket).upload(path,bytes,{cacheControl:'3600',contentType:'image/webp',upsert:false});
  if(stored.error){console.error('Product image upload failed:',stored.error.message);return reply({error:'Không thể tải ảnh lên kho lưu trữ'},503);}
@@ -88,7 +84,7 @@ async function upload(req:NextRequest,id:string,db:NonNullable<ReturnType<typeof
   const safe=['Ảnh không hợp lệ','Ảnh xem trước không hợp lệ','Chỉ mã khay định vị đang hoạt động mới được thêm ảnh'];
   return reply({error:safe.includes(saved.error.message)?saved.error.message:'Không thể lưu thông tin ảnh'},400);
  }
- const oldPath=product.data.image_storage_path;
+ const oldPath=metadata.image_storage_path;
  if(oldPath&&oldPath!==path){
   const cleanup=await removeObject(db,oldPath);
   if(cleanup.error){
@@ -107,11 +103,12 @@ async function deleteImage(req:NextRequest,db:NonNullable<ReturnType<typeof getD
  const request=body as {action?:unknown;product_id?:unknown};
  if(request.action!=='delete'||!uuid.test(String(request.product_id||'')))return reply({error:'Yêu cầu ảnh không hợp lệ'},400);
  const id=String(request.product_id);
- const product=await db.from('products').select('image_storage_path').eq('id',id).maybeSingle();
+ const product=await db.rpc('packaging_product_image_info',{p_product_id:id});
  if(product.error){console.error('Product image metadata read failed:',product.error.message);return reply({error:'Không thể xóa ảnh'},503);}
  if(!product.data)return reply({error:'Mã sản phẩm không tồn tại'},404);
- if(product.data.image_storage_path){
-  const removed=await removeObject(db,product.data.image_storage_path);
+ const metadata=product.data as {image_storage_path?:string|null};
+ if(metadata.image_storage_path){
+  const removed=await removeObject(db,metadata.image_storage_path);
   if(removed.error){console.error('Product image delete failed:',removed.error.message);return reply({error:'Không thể xóa ảnh khỏi kho lưu trữ'},503);}
  }
  const result=await db.rpc('packaging_product_image_delete',{p_product_id:id});
@@ -121,7 +118,6 @@ async function deleteImage(req:NextRequest,db:NonNullable<ReturnType<typeof getD
 export async function POST(req:NextRequest){
  if(!validOrigin(req))return reply({error:'Yêu cầu không hợp lệ'},403);
  const db=getDatabase();
- if(!db){console.error('SUPABASE_SERVICE_ROLE_KEY is not configured');return reply({error:'Máy chủ chưa cấu hình lưu trữ ảnh'},503);}
  const contentType=req.headers.get('content-type')||'';
  try{
   if(contentType.toLowerCase().startsWith('multipart/form-data')){

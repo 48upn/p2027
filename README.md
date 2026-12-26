@@ -3,12 +3,12 @@
 Ứng dụng tồn kho bao bì cá nhân, Next.js + TypeScript + Supabase. Độc lập với Gift2027.
 
 ## Bảo mật
-Ứng dụng không có đăng nhập. Chỉ khởi chạy riêng trong môi trường của người dùng. API nghiệp vụ dùng Supabase publishable key; API ảnh dùng `SUPABASE_SERVICE_ROLE_KEY` chỉ ở server để tải lên và đọc bucket riêng tư. Không đặt khóa này trong biến `NEXT_PUBLIC_*` hoặc đưa vào mã frontend. Các RPC nghiệp vụ là điểm ghi duy nhất; trigger private.adjust_balance() chặn ghi số dư trực tiếp và kiểm tra tồn trước khi cập nhật.
+Ứng dụng không có đăng nhập. Chỉ khởi chạy riêng trong môi trường của người dùng. API dùng Supabase publishable key; ảnh được tải lên/đọc/xóa qua bucket riêng tư với Storage RLS giới hạn đường dẫn đến ảnh WebP của mã khay định vị. Không cần Supabase service role key. Các RPC nghiệp vụ là điểm ghi duy nhất; trigger private.adjust_balance() chặn ghi số dư trực tiếp và kiểm tra tồn trước khi cập nhật.
 
 ## Chạy
 npm install
 npm run dev
-Cấu hình biến môi trường theo .env.example, bao gồm service role key chỉ ở server. Ứng dụng không yêu cầu đăng nhập. Database production đã có schema và các migration cũ; chạy `supabase/remove_packaging_server_token.sql` một lần để vô hiệu hóa cơ chế token cũ và mở RPC nghiệp vụ không token, sau đó chạy `supabase/product_image_storage.sql` để tạo bucket ảnh riêng tư và RPC metadata. Cấu hình `SUPABASE_SERVICE_ROLE_KEY` trong môi trường chạy ứng dụng (ví dụ Vercel Environment Variables). Các file SQL migration cũ chỉ mang tính lịch sử và không chạy lại sau khi migration mới được áp dụng.
+Cấu hình biến môi trường theo .env.example. Ứng dụng không yêu cầu đăng nhập. Database production đã có schema và các migration cũ; chạy `supabase/remove_packaging_server_token.sql` một lần để vô hiệu hóa cơ chế token cũ và mở RPC nghiệp vụ không token, sau đó chạy `supabase/product_image_storage.sql` để tạo bucket riêng tư, Storage RLS policy và RPC metadata. Các file SQL migration cũ chỉ mang tính lịch sử và không chạy lại sau khi migration mới được áp dụng.
 
 
 ## Dữ liệu
